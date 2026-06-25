@@ -1,0 +1,649 @@
+/* =====================================================================
+   WhatsApp Mobile Skin for SillyTavern  (Android / Termux)
+   A phone-shaped WhatsApp replica: a single full-screen conversation with
+   a top app-bar and a bottom composer, plus a slide-in chats list screen.
+   Everything is scoped under body.wam-skin so the skin toggles cleanly;
+   index.js adds/removes that class and injects the chrome.
+   ===================================================================== */
+
+body.wam-skin {
+    /* ---- WhatsApp light palette (matches the desktop skin) ---- */
+    --wa-font: "Segoe UI", "Helvetica Neue", Helvetica, system-ui, -apple-system, Roboto, Arial, sans-serif;
+
+    --wa-panel: #ffffff;
+    --wa-header-bg: #f0f2f5;
+    --wa-app-bg: #d9dbd4;
+    --wa-chat-bg: #efeae2;
+
+    --wa-text: #111b21;
+    --wa-text-2: #667781;
+    --wa-text-3: #8696a0;
+    --wa-divider: #e9edef;
+    --wa-divider-2: #d1d7db;
+
+    --wa-bubble-in: #ffffff;
+    --wa-bubble-out: #d9fdd3;
+    --wa-meta: #667781;
+
+    --wa-green: #00a884;
+    --wa-green-deep: #008069;
+    --wa-green-badge: #25d366;
+    --wa-tick: #8696a0;
+    --wa-tick-read: #53bdeb;
+
+    --wa-hover: #f5f6f6;
+    --wa-chip: #f0f2f5;
+    --wa-chip-active-bg: #d9fdd3;
+    --wa-shadow: 0 1px 0.5px rgba(11, 20, 26, .13);
+
+    /* ---- mobile-specific ---- */
+    --wam-bar: #008069;            /* app-bar colour (green by default)        */
+    --wam-bar-fg: #ffffff;         /* app-bar text/icons                       */
+    --wam-topbar-h: 56px;
+    --wam-safe-top: env(safe-area-inset-top, 0px);
+    --wam-safe-bottom: env(safe-area-inset-bottom, 0px);
+    --wam-circle: 46px;            /* mic / send button size                   */
+
+    font-family: var(--wa-font) !important;
+    background-color: var(--wa-app-bg) !important;
+}
+
+/* optional light app-bar (toggled in settings) */
+body.wam-skin.wam-header-light {
+    --wam-bar: #f6f6f6;
+    --wam-bar-fg: #111b21;
+}
+
+/* kill the themed background image/blur underneath */
+body.wam-skin #bg1,
+body.wam-skin #bg_custom {
+    background-image: none !important;
+    background-color: var(--wa-app-bg) !important;
+    filter: none !important;
+}
+
+/* font normalisation */
+body.wam-skin,
+body.wam-skin #chat,
+body.wam-skin .mes,
+body.wam-skin .mes_text,
+body.wam-skin #send_textarea {
+    font-family: var(--wa-font) !important;
+    text-shadow: none !important;
+}
+
+/* =====================================================================
+   SETTINGS REVEAL  (SillyTavern's real controls, shown on demand)
+   The native top bar + settings drawer toggles are hidden until the user
+   taps the app-bar ⋮ menu (body gets .wam-show-settings).
+   ===================================================================== */
+body.wam-skin #top-bar,
+body.wam-skin #top-settings-holder {
+    transition: opacity .15s ease, transform .15s ease;
+}
+body.wam-skin:not(.wam-show-settings) #top-settings-holder {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-100%);
+}
+body.wam-skin:not(.wam-show-settings) #top-bar {
+    opacity: 0;
+    pointer-events: none;
+}
+body.wam-skin.wam-show-settings #top-settings-holder {
+    opacity: 1;
+    z-index: 4000;
+}
+body.wam-skin #left-nav-panel,
+body.wam-skin #right-nav-panel { z-index: 4001; }
+
+/* floating close button for the settings overlay */
+#wam-settings-close {
+    position: fixed;
+    top: calc(8px + var(--wam-safe-top));
+    right: 10px;
+    z-index: 4002;
+    width: 40px; height: 40px; border-radius: 50%;
+    background: rgba(0, 0, 0, .55); color: #fff;
+    display: none; align-items: center; justify-content: center;
+    font-size: 18px; cursor: pointer;
+}
+body.wam-skin.wam-show-settings #wam-settings-close { display: flex; }
+
+/* =====================================================================
+   CONVERSATION  (#sheld -> full-screen WhatsApp chat)
+   ===================================================================== */
+body.wam-skin #sheld {
+    position: fixed !important;
+    left: 0 !important;
+    top: 0 !important;
+    right: auto !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background-color: var(--wa-chat-bg) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    z-index: 30;
+}
+/* fixed doodle wallpaper behind the scrolling chat */
+body.wam-skin #sheld::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: url("./doodle.svg");
+    background-repeat: repeat;
+    background-size: 360px 360px;
+    opacity: .40;
+    z-index: 0;
+    pointer-events: none;
+}
+body.wam-skin #sheldheader { display: none !important; }
+
+/* ---- conversation top app-bar (injected) ---- */
+#wam-topbar {
+    position: relative;
+    z-index: 5;
+    flex-shrink: 0;
+    background: var(--wam-bar);
+    color: var(--wam-bar-fg);
+    height: calc(var(--wam-topbar-h) + var(--wam-safe-top));
+    padding-top: var(--wam-safe-top);
+    padding-left: 4px;
+    padding-right: 4px;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .18);
+}
+#wam-topbar .wam-back {
+    width: 40px; height: 40px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--wam-bar-fg); font-size: 20px; cursor: pointer; border-radius: 50%;
+}
+#wam-topbar .wam-ch-avatar {
+    width: 38px; height: 38px; border-radius: 50%; overflow: hidden;
+    background: #cfd6da; flex-shrink: 0;
+}
+#wam-topbar .wam-ch-avatar img { width: 100%; height: 100%; object-fit: cover; }
+#wam-topbar .wam-ch-meta {
+    flex: 1; min-width: 0; padding-left: 8px;
+    display: flex; flex-direction: column; justify-content: center; line-height: 1.2;
+    cursor: pointer;
+}
+#wam-topbar .wam-ch-name {
+    font-size: 16.5px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#wam-topbar .wam-ch-status {
+    font-size: 12.5px; opacity: .85;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#wam-topbar .wam-ic {
+    width: 40px; height: 40px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--wam-bar-fg); font-size: 18px; cursor: pointer; border-radius: 50%;
+}
+
+/* =====================================================================
+   CHAT MESSAGE AREA
+   ===================================================================== */
+body.wam-skin #chat {
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    position: relative !important;
+    inset: auto !important;
+    left: auto !important; right: auto !important; top: auto !important; bottom: auto !important;
+    width: auto !important;
+    height: auto !important;
+    max-height: none !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding: 10px 4% 8px !important;
+    margin: 0 !important;
+    z-index: 1;
+    scroll-behavior: auto;
+}
+
+/* hide per-message avatars & ST name/timestamp row (1:1 WhatsApp view) */
+body.wam-skin .mes .mesAvatarWrapper { display: none !important; }
+body.wam-skin .mes .ch_name .flex-container.flex1 { display: none !important; }
+body.wam-skin .mes .name_text,
+body.wam-skin .mes .timestamp,
+body.wam-skin .mes .mesIDDisplay,
+body.wam-skin .mes .mes_timer,
+body.wam-skin .mes .tokenCounterDisplay,
+body.wam-skin .mes .mes_ghost { display: none !important; }
+
+/* message row: aligns the bubble left (received) or right (sent) */
+body.wam-skin #chat .mes {
+    display: flex !important;
+    flex-direction: column;
+    align-items: flex-start;
+    width: 100%;
+    padding: 0 !important;
+    margin: 0 0 2px 0 !important;
+    background: transparent !important;
+    border: none !important;
+    position: relative;
+}
+body.wam-skin #chat .mes[is_user="true"] { align-items: flex-end; }
+body.wam-skin #chat .mes.wam-group-start { margin-top: 10px !important; }
+body.wam-skin #chat .mes:first-child { margin-top: 2px !important; }
+
+/* the bubble */
+body.wam-skin #chat .mes .mes_block {
+    position: relative;
+    max-width: 82%;
+    min-width: 76px;
+    width: auto !important;
+    background: var(--wa-bubble-in);
+    border-radius: 7.5px;
+    padding: 6px 9px 8px 9px;
+    box-shadow: var(--wa-shadow);
+    margin: 0 !important;
+    color: var(--wa-text);
+}
+body.wam-skin #chat .mes[is_user="true"] .mes_block { background: var(--wa-bubble-out); }
+
+/* bubble tail on the first message of a group */
+body.wam-skin #chat .mes.wam-group-start .mes_block { border-top-left-radius: 0; }
+body.wam-skin #chat .mes[is_user="true"].wam-group-start .mes_block { border-top-left-radius: 7.5px; border-top-right-radius: 0; }
+body.wam-skin #chat .mes.wam-group-start .mes_block::before {
+    content: ""; position: absolute; top: 0; left: -8px;
+    width: 8px; height: 13px; background: var(--wa-bubble-in);
+    clip-path: polygon(100% 0, 0 0, 100% 100%);
+}
+body.wam-skin #chat .mes[is_user="true"].wam-group-start .mes_block::before {
+    left: auto; right: -8px; background: var(--wa-bubble-out);
+    clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+
+/* message text */
+body.wam-skin #chat .mes .mes_text {
+    font-size: 14.6px;
+    line-height: 19.5px;
+    color: var(--wa-text);
+    padding: 0 !important;
+    word-wrap: break-word;
+    overflow-wrap: anywhere;
+}
+body.wam-skin #chat .mes .mes_text p { margin: 0 0 6px 0; }
+body.wam-skin #chat .mes .mes_text p:last-child { margin-bottom: 0; }
+/* reserve space on the last line for the floated meta */
+body.wam-skin #chat .mes .mes_text::after { content: ""; display: inline-block; width: 60px; height: 1px; }
+body.wam-skin #chat .mes[is_user="true"] .mes_text::after { width: 72px; }
+body.wam-skin #chat .mes .mes_text q { color: #1f7a5a; }
+body.wam-skin #chat .mes .mes_text em,
+body.wam-skin #chat .mes .mes_text i { color: #5e7461; }
+
+/* injected meta (time + ticks) */
+body.wam-skin .wam-meta {
+    position: absolute; right: 9px; bottom: 5px; height: 15px;
+    display: flex; align-items: center; gap: 3px;
+    user-select: none; pointer-events: none;
+}
+body.wam-skin .wam-meta .wam-time { font-size: 11px; color: var(--wa-meta); line-height: 15px; white-space: nowrap; }
+body.wam-skin .wam-meta .wam-ticks { display: inline-flex; align-items: center; color: var(--wa-tick-read); }
+body.wam-skin .wam-meta .wam-ticks svg { width: 16px; height: 11px; display: block; }
+
+/* date separator + encryption pill */
+body.wam-skin .wam-date-sep, body.wam-skin .wam-encryption { align-self: center; margin: 12px auto; z-index: 1; max-width: 90%; }
+body.wam-skin .wam-date-sep span {
+    background: #fff; color: #54656f; font-size: 12.5px; font-weight: 500;
+    padding: 6px 12px; border-radius: 7.5px; box-shadow: 0 1px 0.5px rgba(11,20,26,.13); display: inline-block;
+}
+body.wam-skin .wam-encryption span {
+    background: #ffeecd; color: #54656f; font-size: 12px; padding: 6px 12px; border-radius: 7.5px;
+    box-shadow: 0 1px 0.5px rgba(11,20,26,.13); display: inline-flex; align-items: center; gap: 6px;
+    text-align: center; line-height: 1.4;
+}
+body.wam-skin .wam-encryption .fa-lock { font-size: 10px; }
+
+/* media inside bubbles */
+body.wam-skin #chat .mes .mes_img,
+body.wam-skin #chat .mes .mes_text img { border-radius: 6px; max-width: 100%; }
+body.wam-skin #chat .mes .mes_block .mes_img_container { margin-bottom: 4px; }
+
+/* ---- message actions: no hover on touch, so keep a faint affordance ---- */
+body.wam-skin #chat .mes .ch_name {
+    position: absolute; top: 0; right: 0; padding: 0 !important; margin: 0 !important;
+    min-height: 0 !important; background: transparent !important; pointer-events: none;
+    width: 100%; justify-content: flex-end;
+}
+body.wam-skin #chat .mes .mes_buttons {
+    pointer-events: auto;
+    opacity: .55;
+    background: linear-gradient(90deg, transparent, var(--wa-bubble-in) 45%);
+    border-radius: 0 7.5px 7.5px 0;
+    padding-left: 20px;
+}
+body.wam-skin #chat .mes[is_user="true"] .mes_buttons { background: linear-gradient(90deg, transparent, var(--wa-bubble-out) 45%); }
+body.wam-skin #chat .mes .mes_buttons:active,
+body.wam-skin #chat .mes .extraMesButtons.visible { opacity: 1; }
+/* bigger tap targets for message-action icons */
+body.wam-skin #chat .mes .mes_button { font-size: 17px; padding: 3px 5px; }
+
+/* edit toolbar must stay clickable (lives inside pointer-events:none .ch_name) */
+body.wam-skin #chat .mes .mes_edit_buttons { pointer-events: auto; position: relative; z-index: 6; opacity: 1; }
+body.wam-skin #chat .mes .mes_edit_buttons .menu_button { pointer-events: auto; }
+body.wam-skin #chat .mes .edit_textarea {
+    background: rgba(255,255,255,.7); color: var(--wa-text); border-radius: 6px;
+    font-family: var(--wa-font); font-size: 14.6px;
+}
+
+/* swipe arrows: only on the last message, faint (no hover on touch) */
+body.wam-skin #chat .mes .swipe_left,
+body.wam-skin #chat .mes .swipeRightBlock { display: none !important; }
+body.wam-skin #chat .last_mes .swipe_left,
+body.wam-skin #chat .last_mes .swipeRightBlock { display: flex !important; opacity: .45; }
+body.wam-skin #chat .swipes-counter { color: var(--wa-text-2) !important; }
+
+/* =====================================================================
+   COMPOSER  (#form_sheld -> WhatsApp mobile input row)
+   ===================================================================== */
+body.wam-skin #form_sheld {
+    position: relative; z-index: 5; flex-shrink: 0;
+    background: var(--wa-header-bg) !important;
+    margin: 0 !important;
+    padding: 6px 8px calc(7px + var(--wam-safe-bottom)) !important;
+    width: 100% !important;
+    box-sizing: border-box;
+}
+body.wam-skin #send_form {
+    background: transparent !important; border: none !important; border-radius: 0 !important;
+    display: flex !important; align-items: flex-end !important; gap: 6px; width: 100%;
+    flex-wrap: nowrap !important;
+}
+body.wam-skin #send_form.no-connection { opacity: 1 !important; }
+body.wam-skin #nonQRFormItems {
+    display: flex !important; align-items: flex-end !important; gap: 6px; width: 100%; flex-wrap: nowrap !important;
+}
+body.wam-skin #leftSendForm {
+    order: 0; flex: 0 0 auto; align-self: flex-end;
+    display: flex !important; align-items: center; gap: 0;
+    background: transparent !important; border: none !important;
+}
+body.wam-skin #rightSendForm {
+    order: 2; flex: 0 0 auto; align-self: flex-end;
+    display: flex !important; align-items: center; gap: 4px;
+    background: transparent !important; border: none !important;
+}
+
+/* round flat icons (emoji / attach / sticker) */
+body.wam-skin .wam-emoji,
+body.wam-skin #options_button,
+body.wam-skin #extensionsMenuButton {
+    color: #54656f !important; font-size: 23px !important;
+    width: 40px; height: 40px; flex: 0 0 auto;
+    display: flex; align-items: center; justify-content: center; border-radius: 50%; margin: 0 !important;
+}
+
+/* the text field -> white rounded pill */
+body.wam-skin #send_textarea {
+    order: 1; flex: 1 1 auto;
+    background: #fff !important;
+    border-radius: 21px !important;
+    border: none !important;
+    padding: 10px 14px !important;
+    margin: 0 !important;
+    font-size: 16px !important;
+    line-height: 21px !important;
+    color: var(--wa-text) !important;
+    min-height: 42px;
+    max-height: 120px;
+    box-shadow: none !important;
+    font-family: var(--wa-font) !important;
+}
+body.wam-skin #send_textarea::placeholder { color: #667781 !important; opacity: 1; }
+
+/* the single green circle: mic (empty) / send (typing) / stop (generating) */
+body.wam-skin #send_but,
+body.wam-skin .wam-mic,
+body.wam-skin #mes_stop {
+    width: var(--wam-circle); height: var(--wam-circle); border-radius: 50%;
+    background: var(--wam-bar) !important; color: #fff !important;
+    font-size: 20px !important; flex: 0 0 auto;
+    display: flex; align-items: center; justify-content: center; margin: 0 !important;
+}
+body.wam-skin #form_sheld:not(.wam-has-text) #send_but { display: none !important; }
+body.wam-skin #form_sheld.wam-has-text .wam-mic { display: none !important; }
+body.wam-skin #form_sheld.wam-has-text #send_but { display: flex !important; }
+body.wam-skin #mes_stop { display: none !important; }
+body.wam-skin.wam-generating #mes_stop { display: flex !important; }
+body.wam-skin.wam-generating .wam-mic,
+body.wam-skin.wam-generating #send_but { display: none !important; }
+
+/* hide advanced composer buttons for the clean one-button look */
+body.wam-skin #mes_continue,
+body.wam-skin #mes_impersonate,
+body.wam-skin #rightSendForm .stscript_btn { display: none !important; }
+
+body.wam-skin .typing_indicator { color: var(--wa-text-2); }
+
+/* =====================================================================
+   CHATS LIST SCREEN (slides over the conversation)
+   ===================================================================== */
+#wam-list-screen {
+    /* explicit vw/dvh (not inset:0) — SillyTavern transforms <html>, which would
+       otherwise make a position:fixed inset:0 box collapse to zero height */
+    position: fixed; top: 0; left: 0; width: 100vw; height: 100dvh; z-index: 60;
+    background: var(--wa-panel);
+    display: flex; flex-direction: column; overflow: hidden;
+    transform: translateX(0);
+    transition: transform .25s ease;
+    color: var(--wa-text);
+}
+body.wam-chat-open #wam-list-screen { transform: translateX(-100%); pointer-events: none; }
+
+#wam-list-screen .wam-list-header {
+    flex-shrink: 0; background: var(--wam-bar); color: var(--wam-bar-fg);
+    height: calc(var(--wam-topbar-h) + var(--wam-safe-top)); padding-top: var(--wam-safe-top);
+    display: flex; align-items: center; gap: 2px; padding-left: 16px; padding-right: 4px;
+}
+#wam-list-screen .wam-list-title { flex: 1; font-size: 20px; font-weight: 700; }
+
+#wam-list-screen .wam-tabs { flex-shrink: 0; background: var(--wam-bar); color: var(--wam-bar-fg); display: flex; }
+#wam-list-screen .wam-tab {
+    flex: 1; text-align: center; padding: 11px 4px 12px; font-size: 12.5px; font-weight: 600;
+    letter-spacing: .3px; opacity: .72; border-bottom: 3px solid transparent;
+}
+#wam-list-screen .wam-tab.active { opacity: 1; border-bottom-color: var(--wam-bar-fg); }
+
+#wam-list-screen .wam-search-wrap { flex-shrink: 0; padding: 8px 12px; background: var(--wa-panel); }
+#wam-list-screen .wam-search {
+    background: var(--wa-header-bg); border-radius: 20px; height: 42px;
+    display: flex; align-items: center; gap: 12px; padding: 0 16px; color: #54656f;
+}
+#wam-list-screen .wam-search .fa-magnifying-glass { font-size: 14px; }
+#wam-list-screen .wam-search input {
+    border: none; background: transparent; outline: none; font-size: 15px; flex: 1;
+    color: var(--wa-text); font-family: var(--wa-font);
+}
+#wam-list-screen .wam-search input::placeholder { color: #667781; }
+
+#wam-list { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+#wam-list-screen .wam-archived {
+    display: flex; align-items: center; gap: 22px; padding: 0 22px; height: 54px;
+    border-bottom: 1px solid var(--wa-divider); color: var(--wa-text);
+}
+#wam-list-screen .wam-archived .fa-box-archive { color: var(--wa-green-deep); font-size: 18px; }
+#wam-list-screen .wam-archived .wam-arch-label { font-size: 14px; }
+#wam-list-screen .wam-archived .wam-arch-count { margin-left: auto; font-size: 12px; color: var(--wa-text-2); }
+
+#wam-list-screen .wam-row {
+    display: flex; align-items: center; gap: 14px; padding: 0 16px; height: 74px;
+    position: relative; cursor: pointer;
+}
+#wam-list-screen .wam-row:active { background: var(--wa-hover); }
+#wam-list-screen .wam-row.active { background: var(--wa-active, #f5f6f6); }
+#wam-list-screen .wam-row .wam-avatar {
+    width: 52px; height: 52px; border-radius: 50%; overflow: hidden; flex-shrink: 0;
+    background: #dfe5e7; display: flex; align-items: center; justify-content: center;
+}
+#wam-list-screen .wam-row .wam-avatar img { width: 100%; height: 100%; object-fit: cover; }
+#wam-list-screen .wam-row .wam-avatar .wam-av-fallback {
+    width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 21px; font-weight: 500;
+}
+#wam-list-screen .wam-row .wam-rowbody {
+    flex: 1; min-width: 0; height: 100%;
+    display: flex; flex-direction: column; justify-content: center; gap: 3px;
+    border-top: 1px solid var(--wa-divider);
+}
+#wam-list-screen .wam-row:first-of-type .wam-rowbody { border-top: none; }
+#wam-list-screen .wam-row .wam-row-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#wam-list-screen .wam-row .wam-name {
+    font-size: 16.5px; color: var(--wa-text); font-weight: 400;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#wam-list-screen .wam-row .wam-time { font-size: 12px; color: var(--wa-text-2); flex-shrink: 0; }
+#wam-list-screen .wam-row.unread .wam-time { color: var(--wa-green-badge); }
+#wam-list-screen .wam-row .wam-row-bot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#wam-list-screen .wam-row .wam-preview {
+    font-size: 14px; color: var(--wa-text-2); flex: 1;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    display: flex; align-items: center; gap: 3px;
+}
+#wam-list-screen .wam-row .wam-preview .wam-mini-tick { color: var(--wa-tick-read); flex-shrink: 0; }
+#wam-list-screen .wam-row .wam-badge {
+    background: var(--wa-green-badge); color: #fff; min-width: 20px; height: 20px; border-radius: 10px;
+    font-size: 12px; font-weight: 500; line-height: 20px; text-align: center; padding: 0 6px;
+    box-sizing: border-box; flex-shrink: 0;
+}
+#wam-list-screen .wam-row .wam-muted-ico { color: var(--wa-text-3); font-size: 15px; flex-shrink: 0; }
+#wam-list-screen .wam-row .wam-row-edit {
+    position: absolute; top: 9px; right: 12px; width: 30px; height: 30px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; color: #54656f;
+    background: rgba(240,242,245,.95); font-size: 13px; box-shadow: 0 1px 3px rgba(11,20,26,.2); z-index: 3;
+}
+
+/* floating action button */
+#wam-list-screen .wam-fab {
+    position: absolute; right: 16px; bottom: calc(22px + var(--wam-safe-bottom));
+    width: 56px; height: 56px; border-radius: 17px; background: var(--wa-green-badge); color: #fff;
+    display: flex; align-items: center; justify-content: center; font-size: 23px;
+    box-shadow: 0 3px 8px rgba(0,0,0,.3); z-index: 2;
+}
+
+/* =====================================================================
+   SCROLLBARS (thin)
+   ===================================================================== */
+body.wam-skin #chat::-webkit-scrollbar,
+body.wam-skin #wam-list::-webkit-scrollbar { width: 4px; }
+body.wam-skin #chat::-webkit-scrollbar-thumb,
+body.wam-skin #wam-list::-webkit-scrollbar-thumb { background: rgba(0,0,0,.18); border-radius: 2px; }
+body.wam-skin #chat::-webkit-scrollbar-track,
+body.wam-skin #wam-list::-webkit-scrollbar-track { background: transparent; }
+
+/* hide things that break the illusion */
+body.wam-skin #expression-wrapper,
+body.wam-skin #expression-holder { display: none !important; }
+body.wam-skin .zoomed_avatar { z-index: 5000; }
+
+/* default gray contact silhouette */
+body.wam-skin .wam-av-default { padding: 0 !important; }
+body.wam-skin .wam-av-default svg { display: block; width: 100%; height: 100%; }
+
+/* =====================================================================
+   CONTACT EDITOR MODAL
+   ===================================================================== */
+.wam-modal-overlay {
+    position: fixed; top: 0; left: 0; width: 100vw; height: 100dvh; z-index: 6000;
+    background: rgba(11,20,26,.55);
+    display: flex; align-items: center; justify-content: center;
+    padding: 16px; box-sizing: border-box;
+    font-family: var(--wa-font, "Segoe UI", sans-serif);
+}
+.wam-modal {
+    width: 420px; max-width: 94vw; max-height: 88dvh;
+    background: #fff; border-radius: 10px; overflow: hidden;
+    box-shadow: 0 18px 46px rgba(0,0,0,.35); color: #111b21;
+    display: flex; flex-direction: column;
+}
+.wam-modal-head { background: var(--wam-bar, #008069); color: #fff; flex-shrink: 0; padding: 20px 22px 16px; font-size: 18px; font-weight: 500; }
+.wam-modal-body { padding: 20px 22px 6px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.wam-modal-photo-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-bottom: 14px; }
+.wam-modal-photo { width: 112px; height: 112px; border-radius: 50%; overflow: hidden; position: relative; background: #dfe5e7; flex-shrink: 0; }
+.wam-modal-photo img { width: 100%; height: 100%; object-fit: cover; }
+.wam-modal-photo .wam-av-fallback { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 44px; font-weight: 500; }
+.wam-modal-photo .wam-photo-cam { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.4); color: #fff; font-size: 26px; opacity: 0; }
+.wam-modal-photo:active .wam-photo-cam { opacity: 1; }
+.wam-photo-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.wam-modal-field { margin: 14px 0; }
+.wam-modal-field label { display: block; font-size: 12.5px; color: #008069; margin-bottom: 4px; }
+.wam-modal-field input[type="text"] {
+    width: 100%; box-sizing: border-box; border: none; border-bottom: 1px solid #d1d7db;
+    padding: 8px 2px; font-size: 16px; outline: none; color: #111b21; background: transparent; font-family: inherit;
+}
+.wam-modal-field input[type="text"]:focus { border-bottom: 2px solid #00a884; }
+.wam-modal-check { display: flex; align-items: center; gap: 8px; margin: 14px 0 4px; font-size: 14px; }
+.wam-modal-note { font-size: 12.5px; color: #667781; margin: 12px 0 4px; line-height: 1.45; }
+.wam-modal-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 20px 18px; flex-shrink: 0; }
+.wam-btn { border: none; background: none; cursor: pointer; font-size: 14.5px; font-weight: 500; padding: 11px 18px; border-radius: 22px; font-family: inherit; }
+.wam-btn.primary { background: #00a884; color: #fff; }
+.wam-btn.ghost { color: #008069; }
+.wam-btn.ghost:active { background: #f0f2f5; }
+.wam-btn.wam-del { color: #e3493b; margin-right: auto; }
+
+/* =====================================================================
+   THIRD-PARTY EXTENSION INTEGRATION (match the WhatsApp look on mobile)
+   Mirrors the desktop skin: re-skins the reasoning block and the
+   SillyTavern - Choices! buttons, scoped under body.wam-skin.
+   ===================================================================== */
+
+/* ---- Reasoning ("Thought for X seconds") ---- */
+body.wam-skin #chat .mes_reasoning_details,
+body.wam-skin #chat .mes_reasoning_details .mes_reasoning_summary { margin-right: 0; }
+body.wam-skin #chat .mes_reasoning_details { margin-bottom: 2px; }
+body.wam-skin #chat .mes_reasoning_header {
+    background-color: var(--wa-chip) !important; color: var(--wa-text-2) !important;
+    border-radius: 7.5px; margin: 2px 0 6px; padding: 6px 28px 6px 12px; font-size: 12.5px; box-shadow: none;
+}
+body.wam-skin #chat .mes_reasoning_header_title { color: var(--wa-text-2); font-weight: 500; letter-spacing: .2px; }
+body.wam-skin #chat .mes_reasoning_arrow { color: var(--wa-text-3); }
+body.wam-skin #chat .mes_reasoning {
+    border-left: 2px solid var(--wa-green) !important; color: var(--wa-text-2) !important;
+    background: transparent; font-weight: 400;
+}
+body.wam-skin #chat .mes_reasoning .text_segment { color: var(--wa-text-2); }
+body.wam-skin #chat .mes_reasoning i,
+body.wam-skin #chat .mes_reasoning em { color: var(--wa-text-3) !important; }
+body.wam-skin #chat .mes_reasoning q { color: var(--wa-green-deep) !important; }
+body.wam-skin #chat .mes_reasoning b,
+body.wam-skin #chat .mes_reasoning strong,
+body.wam-skin #chat .mes_reasoning h1,
+body.wam-skin #chat .mes_reasoning h2,
+body.wam-skin #chat .mes_reasoning h3 { color: var(--wa-text) !important; }
+body.wam-skin #chat .mes_reasoning_actions .mes_button,
+body.wam-skin #chat .mes_reasoning_actions .menu_button { color: #54656f; }
+
+/* ---- SillyTavern - Choices!  (CYOA suggestion buttons) ---- */
+body.wam-skin #chat .st-choices-container {
+    background: transparent; border: none; border-top: 1px solid var(--wa-divider); border-radius: 0;
+    margin: 8px 0 0; padding: 8px 0 22px; font-family: var(--wa-font); animation: none;
+}
+body.wam-skin #chat .cyoa-label { color: var(--wa-text-2); }
+body.wam-skin #chat .st-choices-btn {
+    font-family: var(--wa-font) !important; font-size: 14px; line-height: 1.4;
+    background: var(--wa-header-bg) !important; border: 1px solid var(--wa-divider-2) !important;
+    border-radius: 7.5px !important; color: var(--wa-text) !important; box-shadow: var(--wa-shadow) !important;
+    margin: 6px 0 !important; padding: 11px 13px !important;
+    transition: background-color .12s ease, border-color .12s ease !important;
+}
+body.wam-skin #chat .st-choices-btn:active {
+    background: var(--wa-chip-active-bg) !important; border-color: var(--wa-green) !important; transform: scale(.99) !important;
+}
+body.wam-skin #chat .st-choices-regen {
+    color: var(--wa-green-deep) !important; font-family: var(--wa-font) !important; font-size: 13px; font-weight: 500;
+    opacity: 1; margin-top: 8px; background: transparent !important; border: none !important; box-shadow: none !important;
+}
